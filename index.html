@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Countdown Timer</title>
+<meta name="claude:search" content="A simple countdown timer. Type in hours, minutes and seconds or tap a preset, press Start, and a large clock with a shrinking ring counts down to zero, then chimes and flashes. Pause, resume and reset are included. Works like a kitchen timer or stopwatch-style countdown clock, and can be installed as a desktop app that sends a notification at zero.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["notifications"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly, direct, one job done well
+   IDEA: a wind-up kitchen timer dial on the counter
+   PICTURE: a big ring that empties as time runs out, digits in its centre
+   COLOUR and TYPE: vermilion dial on warm white (night: dark ember); Archivo with tabular digits
+   LAYOUT: modest title, dial, then inputs, presets and buttons in one calm column */
+:root{color-scheme:light dark;--bg:light-dark(#fbf7f2,#1a1210);--ink:light-dark(#1f1a17,#f6eee8);--mute:light-dark(#6f645d,#b5a69c);--acc:#e8452c;--track:light-dark(#efe3d8,#33241f);--card:light-dark(#fff,#241916);--line:light-dark(#e4d8cd,#3d2c26)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+main{max-width:560px;margin:0 auto;padding:clamp(24px,4vw,48px) max(5vw,16px) 48px;display:flex;flex-direction:column;align-items:center;gap:24px}
+h1{font-size:32px;line-height:1.05;margin:0;font-weight:800;text-wrap:balance}
+.dial{position:relative;width:min(100%,380px);aspect-ratio:1}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.dial circle{fill:none;stroke-width:14}
+#trk{stroke:var(--track)}
+#arc{stroke:var(--acc);stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.face{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+#time{font-size:clamp(44px,14vw,76px);font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+#state{color:var(--mute);font-size:15px}
+.done #time{color:var(--acc);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){.done #time{animation:none}#arc{transition:none}}
+.set{display:flex;gap:10px;justify-content:center;width:100%}
+.set label{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:13px;color:var(--mute);flex:1;max-width:110px}
+.set input{width:100%;font:600 24px Archivo,system-ui,sans-serif;text-align:center;padding:10px 4px;border:2px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);font-variant-numeric:tabular-nums}
+.set input:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.set input:disabled{opacity:.5}
+.pre{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.pre button{min-height:44px;padding:0 16px;border-radius:22px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:600 15px Archivo,system-ui,sans-serif;cursor:pointer}
+.pre button:hover{border-color:var(--acc)}
+.ctl{display:flex;gap:12px;width:100%;justify-content:center}
+.ctl button{flex:1;max-width:200px;min-height:56px;border-radius:16px;font:800 19px Archivo,system-ui,sans-serif;cursor:pointer;border:2px solid transparent}
+#go{background:var(--acc);color:#fff}
+#go:hover{filter:brightness(1.08)}
+#rst{background:transparent;color:var(--ink);border-color:var(--line)}
+button:disabled{opacity:.45;cursor:default}
+#msg{min-height:1.5em;color:var(--acc);font-size:15px;margin:0}
+.app main{padding-top:52px}.app::before{content:"";position:fixed;inset:0 0 auto;height:36px;app-region:drag;-webkit-app-region:drag}
+#inst{display:none;min-height:44px;padding:0 20px;border-radius:22px;border:2px solid var(--acc);background:transparent;color:var(--acc);font:600 15px Archivo,system-ui,sans-serif;cursor:pointer}
+#inst.on{display:inline-block}
+.tip{color:var(--mute);font-size:13px;margin:0;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>Countdown timer</h1>
+<div class="dial" id="dial">
+  <svg viewBox="0 0 200 200" aria-hidden="true"><circle id="trk" cx="100" cy="100" r="90"/><circle id="arc" cx="100" cy="100" r="90"/></svg>
+  <div class="face"><div id="time" role="timer" aria-live="off">05:00</div><div id="state">Ready</div></div>
+</div>
+<div class="set">
+  <label for="h">Hours<input id="h" type="number" inputmode="numeric" min="0" max="99" value="0"></label>
+  <label for="m">Minutes<input id="m" type="number" inputmode="numeric" min="0" max="59" value="5"></label>
+  <label for="s">Seconds<input id="s" type="number" inputmode="numeric" min="0" max="59" value="0"></label>
+</div>
+<div class="pre" id="pre"></div>
+<div class="ctl"><button id="go">Start</button><button id="rst">Reset</button></div>
+<p id="msg" aria-live="polite"></p>
+<button id="inst" type="button">Install as desktop app</button>
+<p class="tip">Space starts or pauses, R resets. A chime plays at zero.</p>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const H=$('h'),M=$('m'),S=$('s'),go=$('go'),rst=$('rst'),tm=$('time'),st=$('state'),arc=$('arc'),dial=$('dial'),msg=$('msg');
+const C=2*Math.PI*90;arc.style.strokeDasharray=C;
+const presets=[['1 min',60],['3 min',180],['5 min',300],['10 min',600],['25 min',1500],['1 hour',3600]];
+$('pre').innerHTML=presets.map(([l,v])=>`<button data-v="${v}">${l}</button>`).join('');
+let dk=null,total=0,left=0,end=0,tick=null,mode='idle',ac=null,ring=null;
+const clamp=(v,max)=>Math.max(0,Math.min(max,Math.floor(+v||0)));
+const fromInputs=()=>clamp(H.value,99)*3600+clamp(M.value,59)*60+clamp(S.value,59);
+const fmt=t=>{const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=t%60,p=n=>String(n).padStart(2,'0');return h?`${h}:${p(m)}:${p(s)}`:`${p(m)}:${p(s)}`};
+function setInputs(t){H.value=Math.floor(t/3600);M.value=Math.floor(t%3600/60);S.value=t%60}
+function draw(){
+  const secs=Math.ceil(left/1000);tm.textContent=fmt(secs);
+  const f=total?left/total:1;arc.style.strokeDashoffset=C*(1-f);
+  document.title=mode==='run'?fmt(secs)+' · Countdown':'Countdown Timer';
+}
+function setMode(m,label){
+  mode=m;st.textContent=label;
+  go.textContent=m==='run'?'Pause':m==='pause'?'Resume':'Start';
+  [H,M,S].forEach(i=>i.disabled=m==='run'||m==='pause');
+  document.querySelectorAll('#pre button').forEach(b=>b.disabled=m==='run');
+  dial.classList.toggle('done',m==='done');
+}
+function preview(){if(mode==='idle'||mode==='done'){total=left=fromInputs()*1000;setMode('idle','Ready');draw();msg.textContent=''}}
+function loop(){left=Math.max(0,end-Date.now());draw();if(left<=0)finish()}
+function start(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}
+  if(mode==='idle'||mode==='done'){
+    total=left=fromInputs()*1000;
+    if(!total){msg.textContent='Enter a time above zero first.';return}
+    try{localStorage.setItem('cd-last',String(total/1000))}catch(e){}
+  }
+  if(dk?.permissions)dk.permissions.state('notifications').then(x=>x==='prompt'&&dk.permissions.request(['notifications'])).catch(()=>{});
+  dk?.app?.dock.setBadge('').catch(()=>{});
+  msg.textContent='';end=Date.now()+left;setMode('run','Counting down');
+  clearInterval(tick);tick=setInterval(loop,100);loop();
+}
+function pause(){clearInterval(tick);left=Math.max(0,end-Date.now());setMode('pause','Paused');draw()}
+function finish(){clearInterval(tick);left=0;setMode('done',"Time's up!");draw();chime();if(dk?.notification)dk.notification.show({body:"Time's up! Your "+fmt(total/1000)+' countdown has finished.'}).catch(()=>{});dk?.app?.dock.setBadge('Done').catch(()=>{})}
+function reset(){clearInterval(tick);dk?.app?.dock.setBadge('').catch(()=>{});stopChime();total=left=fromInputs()*1000;setMode('idle','Ready');draw();msg.textContent=''}
+function beep(t){const o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=880;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.35,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.5)}
+function chime(){
+  if(!ac)return;let n=0;
+  const once=()=>{const t=ac.currentTime;beep(t);beep(t+.6);beep(t+1.2);if(++n>=4)stopChime()};
+  once();ring=setInterval(once,2500);
+}
+function stopChime(){clearInterval(ring);ring=null}
+go.addEventListener('click',()=>{stopChime();mode==='run'?pause():start()});
+rst.addEventListener('click',reset);
+[H,M,S].forEach(i=>i.addEventListener('input',preview));
+$('pre').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||mode==='run')return;stopChime();setInputs(+b.dataset.v);clearInterval(tick);mode='idle';preview()});
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='BUTTON'||(e.target.tagName==='INPUT'&&e.key!=='Enter'))return;
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();go.click()}
+  else if(e.key==='r'||e.key==='R')reset();
+});
+let saved=0;try{saved=+localStorage.getItem('cd-last')||0}catch(e){}
+if(saved>0)setInputs(saved);
+preview();
+
+function icon(){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#fbf7f2';x.beginPath();x.roundRect(8,8,240,240,56);x.fill();
+  x.lineWidth=26;x.lineCap='round';x.strokeStyle='#efe3d8';x.beginPath();x.arc(128,134,82,0,Math.PI*2);x.stroke();
+  x.strokeStyle='#e8452c';x.beginPath();x.arc(128,134,82,-Math.PI/2,Math.PI*1.1);x.stroke();
+  x.fillStyle='#1f1a17';x.fillRect(116,24,24,22);x.beginPath();x.moveTo(128,134);x.lineTo(128,84);x.lineWidth=12;x.strokeStyle='#1f1a17';x.stroke();
+  return c.toDataURL('image/png')}
+(async()=>{
+  if(typeof claude==='undefined'||!claude.use)return;
+  try{dk=await claude.use('desktop')}catch(e){dk=null}
+  if(!dk)return;
+  if(dk.window){
+    dk.app.dock.setIcon(icon()).catch(()=>{});
+    document.body.classList.add('app');
+    dk.window.setOptions({titleBarStyle:'hiddenInset',dragHeight:36,width:480,height:820,minWidth:360,minHeight:620}).catch(()=>{});
+    return;
+  }
+  const b=$('inst');
+  const offer=st=>{
+    if(st==='opened'||st==='cancelled')return;
+    const open=st==='installed'&&dk.install.open;
+    if(open||st==='available'){b.textContent=open?'Open desktop app':'Install as desktop app';b.classList.add('on');b.onclick=()=>dk.install[open?'open':'request']().then(offer,()=>{})}
+    else b.classList.remove('on');
+  };
+  try{offer(await dk.install.state())}catch(e){}
+})();
+}
+</script>
+</body>
+</html>
